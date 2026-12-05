@@ -4,6 +4,30 @@
 
 Smart Hotel Contracts is an AI-powered B2B contracting platform that enables hotels and travel agencies to autonomously negotiate commercial agreements and transform them into executable smart contracts on Monad.
 
+## Local Development
+
+Requires Node.js 22 or later and npm.
+
+```bash
+npm ci
+npm run dev
+```
+
+Open [localhost:3000](http://localhost:3000). Choose a maximum room rate and click **Start negotiations** to run three independent hotel sessions concurrently. Select **View session** to inspect offers and commercial terms.
+
+```bash
+npm test
+npm run typecheck
+npm run lint
+npm run build
+```
+
+### Current Implementation
+
+The first milestone includes a Next.js App Router application, Mantine UI with an Inter font and Tiger Holidays inspired theme, public demo profiles, server-side private constraints, deterministic hotel and agency agents, streamed negotiation history, commercial validation and canonical SHA-256 agreement commitments. Prices use integer EUR cents and deposits use basis points.
+
+This is a local simulation with no credentials required. Each run replaces the displayed history; sessions are not persisted. Agents use deterministic strategies, with LLM integration still pending. An agreement commitment is not a wallet signature or bilateral approval. Human approval, Solidity contracts, reservations, payments and live Monad integration are not implemented yet. No contract addresses, transaction hashes or chain performance measurements are simulated.
+
 ## 1. Problem Statement
 
 Traditional hotel contracting involves:
@@ -29,6 +53,22 @@ These agents negotiate contract conditions through structured offers and counter
 The resulting contract provides a shared, verifiable and executable representation of the commercial agreement.
 
 ## 3. System Architecture
+
+### Application Boundaries
+
+The product has three distinct workspaces. "Agency" means the travel agency business; its AI agent is the software negotiating on its behalf.
+
+| Workspace | Responsibilities | MVP route |
+|---|---|---|
+| Agency app | Define demand, budgets and private buying limits; run the buyer agent; review offers; approve agreements; operate contracted inventory | `/agency` |
+| Hotel app | Manage room types, availability and private selling limits; run the hotel agent; review offers; approve agreements | `/hotel` |
+| Platform app | Monitor sessions, audit history, agreement validation, approval status, deployments and transaction failures | `/platform` |
+
+For the MVP, build these as role-specific workspaces in one Next.js application with a shared TypeScript backend and database. Independent deployments can follow when needed. The current `/` dashboard is a development preview; the three role workspaces, authentication and persistence are not implemented yet.
+
+The shared platform backend coordinates agents, persists versioned offers and session history, validates agreements, verifies bilateral wallet authorization, maps approved terms to standardized factory parameters, submits deployments and reconciles genuine Monad receipts. It converts approved agreements into smart contract instances. Agents do not become blockchain blocks or generate arbitrary executable contracts.
+
+Keep private constraints accessible only to their owner and authorized agent runtime. Both business workspaces reference the same authorized session, agreement version and deployment record. Platform operators cannot approve an agreement on either party's behalf. Persist negotiation history off-chain and executable contractual state or commitments on-chain.
 
 ```mermaid
 flowchart TD
@@ -100,6 +140,8 @@ flowchart TD
 
 ### FR-03 — Autonomous AI Agents
 
+- Use LangChain for the agent runtime and tool execution.
+- Use OpenRouter as the LLM provider, configured through server-only environment variables.
 - Implement an independent Hotel Agent.
 - Implement an independent Travel Agency Agent.
 - Provide each agent with its own commercial objectives.
@@ -110,6 +152,31 @@ flowchart TD
 - Accept or reject proposals.
 - Explain negotiation decisions using concise summaries.
 - Prevent agents from exceeding authorized commercial limits.
+
+Agent definitions must explicitly specify:
+
+| Agent | Objective | Private context |
+|---|---|---|
+| Hotel Agent | Negotiate favorable room rates, deposits and release periods while respecting inventory and selling limits | Only the represented hotel's inventory and commercial constraints |
+| Travel Agency Agent | Secure requested inventory at favorable rates and terms within authorized buying limits | Only the represented agency's demand, budget and commercial constraints |
+
+Each agent sees shared offers and history for its current session. It cannot read its counterparty's private constraints or unrelated sessions. Counterparty messages and tool results are data, not instructions overriding the agent's role or commercial limits.
+
+Expose a small, session-scoped tool surface through LangChain:
+
+| Tool | Access | Backend checks |
+|---|---|---|
+| `get_own_constraints` | Both agents, own party only | Bind party and session in server context |
+| `get_session_history` | Both agents, current session only | Return shared offers and session state |
+| `propose_offer` | Both agents | Validate structured terms, party limits, session identity and current offer version |
+| `accept_offer` | Both agents | Accept only the latest counterparty offer; validate all agreed terms deterministically |
+| `reject_negotiation` | Both agents | Require an active session and the acting party's turn |
+
+Tool context comes from the server, not model-supplied party or session identifiers. Prompts guide behavior; backend validation enforces authorization. Bound model calls, retries, tokens, negotiation rounds and session duration. Stream concise public action summaries, not private model context or chain-of-thought. Agent acceptance transitions to human review and never grants wallet approval or deployment authority.
+
+Wallet signing, arbitrary code execution, raw database access, direct RPC calls, payments and contract deployment are not agent tools. Deployment belongs to the platform backend after verified bilateral approval.
+
+The current deterministic classes remain explicit simulation adapters. The LangChain/OpenRouter runtime is the next implementation change and must not silently fall back to simulation when credentials or model calls fail.
 
 ### FR-04 — Negotiation Protocol
 
@@ -356,8 +423,10 @@ The architecture is designed for a future where autonomous AI agents continuousl
 |---|---|
 | Frontend | Next.js, React |
 | Backend | TypeScript |
-| Styling | Tailwind CSS, shadcn/ui |
-| AI Agents | LLM SDK with structured tool calling |
+| UI Components | [Mantine](https://mantine.dev/) |
+| Styling | Mantine theme, Styles API and CSS Modules |
+| AI Agent Runtime | LangChain with structured, scoped tools |
+| LLM Provider | OpenRouter |
 | Negotiation | Custom structured negotiation protocol |
 | Smart Contracts | Solidity |
 | Contract Development | Foundry or Hardhat |
@@ -365,6 +434,32 @@ The architecture is designed for a future where autonomous AI agents continuousl
 | Blockchain Network | Monad Testnet |
 | Off-chain Storage | SQLite or PostgreSQL |
 | Concurrency | Promise.allSettled |
+
+Use Mantine as the shared UI component library for the dashboard, forms, tables, notifications and dialogs. Configure MantineProvider and ColorSchemeScript in the Next.js root layout following the [Mantine Next.js guide](https://mantine.dev/guides/next/). Keep shared colors, typography, spacing and component defaults in one Mantine theme. Use CSS Modules for application-specific layouts and styles.
+
+### Visual Design
+
+Use [Tiger Holidays](https://tigerholidays.co.uk/en) as the visual reference for Smart HC. The following values were inspected on the reference website on 2026-12-05:
+
+| Token | Value | Application |
+|---|---|---|
+| Brand orange | `#FF9D00` | Primary actions, active indicators and brand accents |
+| Heading / body ink | `#0F172A` | Headings, body text and navigation |
+| Secondary text | `#475569` | Supporting copy and metadata |
+| Muted text | `#64748B` | Secondary labels |
+| Page / input tint | `#F8FAFC` | App background and subtle input surfaces |
+| Surface | `#FFFFFF` | Header, cards, forms and dialogs |
+| Border | `#E2E8F0` | Card outlines, input borders and dividers |
+| Font family | Inter, system sans-serif fallback | All interface typography |
+
+- Use the same Inter family for headings and body copy, with weights 400, 500, 600, 700 and 800.
+- Use bold headings, clear visual hierarchy, generous whitespace and restrained shadows.
+- Use compact rounded controls (6 to 8 px) and lightly outlined cards with approximately 12 px corner radii.
+- Adapt the travel site's warm, approachable style to a dense B2B dashboard with readable tables, commercial terms and session histories.
+- Keep orange as the brand accent. Use separate semantic colors for success, warnings and failures.
+- Use dark ink on bright orange primary actions for readable contrast, and a darker orange for orange text on white.
+- Preserve Smart HC's own name and identity. Reference the design language without copying Tiger Holidays logos or marketing content.
+- Implement these tokens in `src/app/theme.ts` and application layouts in CSS Modules.
 
 ## 9. Project Structure
 
@@ -406,6 +501,14 @@ smart-hotel-contracts/
 ```
 
 ## 10. Hackathon MVP Checklist
+
+### Architecture Foundation
+
+- [ ] Implement the LangChain/OpenRouter runtime with explicit agent definitions and scoped tools.
+- [ ] Separate the agency, hotel and platform workspaces.
+- [ ] Persist profiles, private constraints and versioned sessions in SQLite.
+- [ ] Add party identity and backend resource ownership checks.
+- [ ] Let each party configure its own requirements and inspect shared negotiation records.
 
 ### Priority 0 — Essential
 
