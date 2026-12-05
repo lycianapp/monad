@@ -15,6 +15,10 @@ npm run dev
 
 Open [localhost:3000](http://localhost:3000). Choose a maximum room rate and click **Start negotiations** to run three independent hotel sessions concurrently. Select **View session** to inspect offers and commercial terms.
 
+The three workspaces are [Agency](http://localhost:3000/agency), [Hotel](http://localhost:3000/hotel) and [Platform](http://localhost:3000/platform). The root route redirects to the agency workspace. The hotel workspace lets you save each hotel's selling mandate; the platform workspace shows shared run history and agent definitions.
+
+For live agents, copy `.env.example` to `.env.local`, set `OPENROUTER_API_KEY` and optionally change `OPENROUTER_MODEL`. The default model is `openai/gpt-4o-mini`; choose a model supporting tool calls. Credentials stay server-side. Select **Simulation** explicitly to explore without model calls. Live mode never falls back to simulation on a provider failure.
+
 ```bash
 npm test
 npm run typecheck
@@ -24,9 +28,40 @@ npm run build
 
 ### Current Implementation
 
-The first milestone includes a Next.js App Router application, Mantine UI with an Inter font and Tiger Holidays inspired theme, public demo profiles, server-side private constraints, deterministic hotel and agency agents, streamed negotiation history, commercial validation and canonical SHA-256 agreement commitments. Prices use integer EUR cents and deposits use basis points.
+The application includes three Next.js workspaces, Mantine UI with Inter and a Tiger Holidays inspired theme, public demo profiles, hotel mandate editing, independent LangChain agents using OpenRouter, scoped tool calling, deterministic commercial validation and canonical SHA-256 agreement commitments. Prices use integer EUR cents and deposits use basis points. SQLite persists hotel mandates and shared negotiation events in `.data/smart-hc.sqlite`. The UI displays the latest run, and the platform lists the latest ten runs; earlier records remain in storage.
 
-This is a local simulation with no credentials required. Each run replaces the displayed history; sessions are not persisted. Agents use deterministic strategies, with LLM integration still pending. An agreement commitment is not a wallet signature or bilateral approval. Human approval, Solidity contracts, reservations, payments and live Monad integration are not implemented yet. No contract addresses, transaction hashes or chain performance measurements are simulated.
+Agents have separate prompts, private messages and session-scoped tools. Public audits contain tool names and validated offers, without private tool inputs or outputs. Only one run can be active at a time, containing three concurrent hotel negotiations. Local jobs continue saving events when a viewer switches workspaces. Jobs are bounded by model-call, round and time limits; they are not a durable background queue and cannot resume execution after a process restart.
+
+This is a local demonstration with open workspace switching. Authentication and backend resource ownership are not implemented, so the workspaces do not yet provide a tenant security boundary. Agent contexts are isolated, but local demo users can switch hotel identities. Add authentication before exposing the application publicly. Wallet approval, Solidity contracts, reservations, payments and live Monad integration remain pending. An agreement commitment is not a signature or bilateral approval. No contract addresses, transaction hashes or chain performance measurements are simulated.
+
+### Docker Deployment
+
+The multi-stage image runs Next.js standalone output as a non-root user. Docker Compose supplies runtime environment settings and mounts a named volume at `/app/.data` for SQLite. Secrets and local databases are excluded from the build context.
+
+```bash
+cp .env.example .env.local
+# Edit .env.local to configure OpenRouter, then:
+docker compose up --build -d
+docker compose ps
+docker compose logs -f app
+```
+
+Compose requires version 2.24 or later. It binds to `127.0.0.1:3000` by default. If a local dev server already uses that port, run `APP_PORT=3001 docker compose up --build -d`. Open the three workspace paths on the selected port. `GET /api/health` checks application and SQLite availability, without calling OpenRouter.
+
+```bash
+docker compose down
+# Restart using the same persisted database:
+docker compose up -d
+```
+
+The named volume survives `docker compose down`. Removing volumes with `down -v` deletes persisted demo records. For a deployment host, set `BIND_ADDRESS` and `APP_PORT` as needed and put the app behind an authenticated HTTPS entry point. Keep one app replica with local SQLite; a multi-replica deployment needs shared database storage and a durable worker queue. Monad integration is not included in this container milestone.
+
+To build an image independently:
+
+```bash
+docker build -t smart-hc:local .
+docker run --init --rm -p 127.0.0.1:3000:3000 --env-file .env.local -v smart-hc-data:/app/.data smart-hc:local
+```
 
 ## 1. Problem Statement
 
@@ -64,7 +99,7 @@ The product has three distinct workspaces. "Agency" means the travel agency busi
 | Hotel app | Manage room types, availability and private selling limits; run the hotel agent; review offers; approve agreements | `/hotel` |
 | Platform app | Monitor sessions, audit history, agreement validation, approval status, deployments and transaction failures | `/platform` |
 
-For the MVP, build these as role-specific workspaces in one Next.js application with a shared TypeScript backend and database. Independent deployments can follow when needed. The current `/` dashboard is a development preview; the three role workspaces, authentication and persistence are not implemented yet.
+For the MVP, these are role-specific workspaces in one Next.js application with a shared TypeScript backend and SQLite database. Independent deployments can follow when needed. The three workspace routes and persistence are implemented. Authentication, wallet approval and deployment operations are not implemented yet.
 
 The shared platform backend coordinates agents, persists versioned offers and session history, validates agreements, verifies bilateral wallet authorization, maps approved terms to standardized factory parameters, submits deployments and reconciles genuine Monad receipts. It converts approved agreements into smart contract instances. Agents do not become blockchain blocks or generate arbitrary executable contracts.
 
@@ -176,7 +211,7 @@ Tool context comes from the server, not model-supplied party or session identifi
 
 Wallet signing, arbitrary code execution, raw database access, direct RPC calls, payments and contract deployment are not agent tools. Deployment belongs to the platform backend after verified bilateral approval.
 
-The current deterministic classes remain explicit simulation adapters. The LangChain/OpenRouter runtime is the next implementation change and must not silently fall back to simulation when credentials or model calls fail.
+The deterministic classes remain explicit simulation adapters. Live mode uses the LangChain/OpenRouter runtime and never silently falls back to simulation when credentials or model calls fail. Definitions are in `src/agents/definitions.ts`, tools in `src/agents/tools.ts`, runtime orchestration in `src/agents/runtime.ts`, and deterministic enforcement in `src/negotiation/session.ts` and `src/negotiation/validator.ts`.
 
 ### FR-04 — Negotiation Protocol
 
@@ -504,9 +539,10 @@ smart-hotel-contracts/
 
 ### Architecture Foundation
 
-- [ ] Implement the LangChain/OpenRouter runtime with explicit agent definitions and scoped tools.
-- [ ] Separate the agency, hotel and platform workspaces.
-- [ ] Persist profiles, private constraints and versioned sessions in SQLite.
+- [x] Implement the LangChain/OpenRouter runtime with explicit agent definitions and scoped tools.
+- [x] Separate the agency, hotel and platform workspaces.
+- [x] Persist hotel mandates and versioned session history in SQLite.
+- [ ] Add profile creation and persistence for hotel and agency businesses.
 - [ ] Add party identity and backend resource ownership checks.
 - [ ] Let each party configure its own requirements and inspect shared negotiation records.
 

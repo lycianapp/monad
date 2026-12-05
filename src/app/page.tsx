@@ -1,5 +1,5 @@
-import { NegotiationDashboard } from "@/components/negotiations/dashboard";
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <NegotiationDashboard />;
+  redirect("/agency");
 }

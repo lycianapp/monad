@@ -37,11 +37,14 @@ export type NegotiationEvent = {
   message: string;
   offer?: Offer;
   agreementHash?: string;
+  actor?: Party;
+  tool?: string;
 };
 
 export const runRequestSchema = z
   .object({
     maxRateCents: z.number().int().min(5_000).max(15_000),
+    mode: z.enum(["llm", "simulation"]).default("llm"),
   })
   .strict();
 

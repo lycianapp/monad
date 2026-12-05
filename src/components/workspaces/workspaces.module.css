@@ -1,0 +1,163 @@
+.header {
+  background: #fff;
+  border-bottom: 1px solid #e2e8f0;
+}
+.platformHeader {
+  background: #0f172a;
+  color: white;
+  border-bottom: 1px solid #334155;
+}
+.headerInner {
+  min-height: 88px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: inherit;
+  text-decoration: none;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+}
+.mark {
+  background: #ff9d00;
+  color: #0f172a;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+}
+.roleNav {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.roleLink,
+.activeLink {
+  padding: 9px 15px;
+  border-radius: 6px;
+  text-decoration: none;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+.roleLink {
+  opacity: 0.75;
+}
+.roleLink:hover {
+  background: #94a3b826;
+  opacity: 1;
+}
+.activeLink {
+  background: #ffedcc;
+  color: #854f00;
+}
+.eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  color: #854f00;
+  text-transform: uppercase;
+}
+.title {
+  letter-spacing: -1.5px;
+  font-size: clamp(32px, 4vw, 42px);
+  line-height: 1.15;
+}
+.hotelHero {
+  background: #fff8eb;
+  border-bottom: 1px solid #ffedcc;
+}
+.hotelGrid {
+  display: grid;
+  grid-template-columns: 330px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.inventoryStrip {
+  background: #0f172a;
+  color: white;
+  padding: 26px;
+  border-radius: 12px;
+}
+.statValue {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -1px;
+  margin: 8px 0;
+  line-height: 1.2;
+}
+.platformHero {
+  background: #0f172a;
+  color: #fff;
+  padding: 36px;
+  border-radius: 14px;
+}
+.pipeline {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+.pipelineStage {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 18px;
+  background: white;
+}
+.timeline {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.timeline li {
+  border-left: 2px solid #ffedcc;
+  padding: 0 0 20px 18px;
+}
+.code {
+  font-family: monospace;
+  font-size: 12px;
+  background: #f1f5f9;
+  padding: 3px 6px;
+  border-radius: 4px;
+}
+.break {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 62em) {
+  .hotelGrid {
+    grid-template-columns: 1fr;
+  }
+  .headerInner {
+    flex-wrap: wrap;
+    padding-top: 16px;
+    padding-bottom: 16px;
+    gap: 12px;
+  }
+  .roleNav {
+    order: 3;
+    width: 100%;
+  }
+}
+@media (max-width: 36em) {
+  .pipeline {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .platformHero {
+    padding: 24px;
+  }
+  .brand {
+    font-size: 18px;
+  }
+  .roleLink,
+  .activeLink {
+    padding: 8px 12px;
+  }
+}

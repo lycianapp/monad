@@ -1,0 +1,11 @@
+node_modules
+.next
+.git
+.data
+.env
+.env.*
+coverage
+.playwright-mcp
+*.tsbuildinfo
+*.log
+.DS_Store

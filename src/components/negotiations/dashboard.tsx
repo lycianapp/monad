@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
-  Anchor,
   Badge,
   Box,
   Button,
@@ -13,18 +12,17 @@ import {
   NumberInput,
   Paper,
   SimpleGrid,
+  SegmentedControl,
   Table,
   Text,
   ThemeIcon,
   Title,
 } from "@mantine/core";
 import { agency, hotels } from "@/data/profiles";
-import type {
-  NegotiationEvent,
-  SessionStatus,
-  Terms,
-} from "@/domain/negotiation";
+import type { SessionStatus, Terms } from "@/domain/negotiation";
 import styles from "./dashboard.module.css";
+import { WorkspaceHeader } from "../workspaces/header";
+import { useWorkspaceData } from "../workspaces/use-workspace-data";
 
 const currency = (cents: number) =>
   new Intl.NumberFormat("en-GB", {
@@ -67,10 +65,13 @@ function TermsTable({ terms }: { terms: Terms }) {
 }
 
 export function NegotiationDashboard() {
-  const [events, setEvents] = useState<NegotiationEvent[]>([]);
+  const workspace = useWorkspaceData();
+  const events = workspace.data?.runs[0]?.events ?? [];
+  const [mode, setMode] = useState("llm");
   const [selected, setSelected] = useState(hotels[0].id);
   const [maxRate, setMaxRate] = useState<string | number>(90);
-  const [running, setRunning] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const running = starting || workspace.data?.runs[0]?.status === "RUNNING";
   const [error, setError] = useState<string | null>(null);
   const activeRequest = useRef<AbortController | null>(null);
   useEffect(() => () => activeRequest.current?.abort(), []);
@@ -96,54 +97,24 @@ export function NegotiationDashboard() {
     if (activeRequest.current || !validRate) return;
     const abort = new AbortController();
     activeRequest.current = abort;
-    setRunning(true);
+    setStarting(true);
     setError(null);
-    setEvents([]);
     try {
       const response = await fetch("/api/negotiations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           maxRateCents: Math.round(Number(maxRate) * 100),
+          mode,
         }),
         signal: abort.signal,
       });
-      if (!response.ok || !response.body)
-        throw new Error("Could not start negotiations. Please try again.");
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let pending = "";
-      const received: NegotiationEvent[] = [];
-      function consume(line: string) {
-        if (!line.trim()) return;
-        const event: NegotiationEvent = JSON.parse(line);
-        received.push(event);
-        setEvents((previous) => [...previous, event]);
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.error || "Could not start negotiations.");
       }
-      while (true) {
-        const { done, value } = await reader.read();
-        pending += decoder.decode(value, { stream: !done });
-        const lines = pending.split("\n");
-        pending = lines.pop() ?? "";
-        lines.forEach(consume);
-        if (done) {
-          consume(pending);
-          break;
-        }
-      }
-      if (
-        hotels.some(
-          (hotel) =>
-            !received.some(
-              (event) =>
-                event.hotelId === hotel.id && event.status !== "NEGOTIATING",
-            ),
-        )
-      ) {
-        throw new Error(
-          "The connection ended before every session completed. Start a new run to retry.",
-        );
-      }
+      await response.text();
+      await workspace.refresh(abort.signal);
     } catch (cause) {
       if (!abort.signal.aborted)
         setError(
@@ -153,54 +124,24 @@ export function NegotiationDashboard() {
         );
     } finally {
       activeRequest.current = null;
-      if (!abort.signal.aborted) setRunning(false);
+      if (!abort.signal.aborted) setStarting(false);
     }
   }
 
   return (
     <>
-      <header className={styles.header}>
-        <Container size="xl" className={styles.headerInner}>
-          <Anchor
-            href="#workspace"
-            underline="never"
-            className={styles.brand}
-            aria-label="Smart HC home"
-          >
-            <span className={styles.brandMark}>HC</span>
-            <span>
-              Smart HC
-              <Text size="xs" c="dimmed" fw={400}>
-                Hotel contracting workspace
-              </Text>
-            </span>
-          </Anchor>
-          <nav className={styles.navigation} aria-label="Main navigation">
-            <Anchor href="#workspace" c="dark" underline="never">
-              Overview
-            </Anchor>
-            <Anchor href="#sessions" c="dark" underline="never">
-              Negotiations
-            </Anchor>
-            <Anchor href="#next" c="dark" underline="never">
-              What&apos;s next
-            </Anchor>
-          </nav>
-          <Badge variant="light" color="gray" size="lg">
-            Local prototype
-          </Badge>
-        </Container>
-      </header>
+      <WorkspaceHeader role="agency" />
 
       <Container component="main" size="xl" py={40} id="workspace">
         <Group justify="space-between" align="flex-start" mb={32} gap="xl">
           <Box maw={660}>
             <Text className={styles.eyebrow}>
-              SUMMER 2027 · ANTALYA, TÜRKİYE
+              AGENCY APP · SUMMER 2027 · ANTALYA
             </Text>
             <Title order={1} className={styles.heroTitle}>
-              Better terms.
-              <br />A smarter way to agree.
+              Your next season.
+              <br />
+              Better hotel agreements.
             </Title>
             <Text c="dimmed" mt="md" size="lg" maw={580}>
               One agency. Three hotels. Independent negotiations, with
@@ -220,7 +161,11 @@ export function NegotiationDashboard() {
             <Divider my="md" />
             <Group gap="xs">
               <span className={styles.statusDot} />
-              <Text size="sm">Simulated agents available</Text>
+              <Text size="sm">
+                {workspace.data?.runtime.configured
+                  ? "Buyer agent ready"
+                  : "Buyer agent awaiting API key"}
+              </Text>
             </Group>
           </Paper>
         </Group>
@@ -262,7 +207,7 @@ export function NegotiationDashboard() {
                   Set your commercial brief
                 </Title>
                 <Badge color="gray" variant="light">
-                  Demo
+                  Buyer mandate
                 </Badge>
               </Group>
               <Text size="sm" c="dimmed" mt={8}>
@@ -271,6 +216,20 @@ export function NegotiationDashboard() {
               </Text>
             </Box>
             <Group align="flex-end" gap="md">
+              <Box>
+                <Text size="sm" fw={500} mb={5}>
+                  Agent runtime
+                </Text>
+                <SegmentedControl
+                  value={mode}
+                  onChange={setMode}
+                  disabled={running}
+                  data={[
+                    { label: "Live LLM", value: "llm" },
+                    { label: "Simulation", value: "simulation" },
+                  ]}
+                />
+              </Box>
               <NumberInput
                 label="Maximum room rate / night"
                 prefix="€ "
@@ -287,7 +246,7 @@ export function NegotiationDashboard() {
                 size="md"
                 h={42}
                 loading={running}
-                disabled={!validRate}
+                disabled={!validRate || !workspace.data}
                 onClick={startNegotiations}
               >
                 {events.length ? "Run again" : "Start negotiations"}
@@ -295,19 +254,22 @@ export function NegotiationDashboard() {
             </Group>
           </Group>
           <Text size="xs" c="dimmed" mt="md">
-            Deterministic simulation. No LLM calls, wallet signatures or
-            blockchain transactions. Each run replaces the current history.
+            {mode === "llm"
+              ? `LangChain agents via OpenRouter · ${workspace.data?.runtime.model ?? "Loading configuration"}. ${workspace.data?.runtime.configured ? "Live tool calling enabled." : "Add OPENROUTER_API_KEY to .env.local to enable live negotiation."}`
+              : "Explicit simulation mode. No model calls are made."}{" "}
+            History is saved across the agency, hotel and platform workspaces.
+            No wallet approval or deployment yet.
           </Text>
         </Paper>
 
-        {error && (
+        {(error || workspace.error) && (
           <Alert
             title="Negotiation interrupted"
             color="red"
             mb="xl"
             role="alert"
           >
-            {error}
+            {error || workspace.error}
           </Alert>
         )}
 
@@ -521,8 +483,8 @@ export function NegotiationDashboard() {
             <Box>
               <Text fw={600}>From negotiation to an executable agreement</Text>
               <Text size="sm" c="dimmed" mt={4}>
-                Next: live LLM agents, persistent sessions, bilateral signatures
-                and the Monad contract factory.
+                Next: party authentication, bilateral wallet signatures and the
+                Monad contract factory.
               </Text>
             </Box>
             <Badge color="gray" variant="light">
@@ -535,7 +497,7 @@ export function NegotiationDashboard() {
             Smart HC · Negotiated by agents. Enforced by code.
           </Text>
           <Text size="xs" c="dimmed">
-            Simulated inventory · Testnet integration pending
+            Demo inventory · Shared session history · Testnet pending
           </Text>
         </footer>
       </Container>
