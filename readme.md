@@ -1,373 +1,504 @@
-# LycianChain — Agentic Tourism Commerce Powered by Monad
+# Smart HC
 
-Build a functional, visually polished, demo-ready full-stack application called **LycianChain**, an AI-powered agentic tourism commerce platform built on Monad.
+**Negotiated by agents. Enforced by code. Powered by Monad.**
 
-This is a one-day hackathon project for Monad Blitz Antalya. Prioritize a working end-to-end prototype, clean architecture and a compelling demonstration of Monad's parallel transaction execution capabilities.
+Smart Hotel Contracts is an AI-powered B2B contracting platform that enables hotels and travel agencies to autonomously negotiate commercial agreements and transform them into executable smart contracts on Monad.
 
-## 1. Product Vision
+## 1. Problem Statement
 
-LycianChain enables travelers to discover, plan, reserve and pay for an entire holiday through a single natural-language conversation.
+Traditional hotel contracting involves:
 
-The platform supports three tourism service categories:
+- Manual negotiations through emails, phone calls and meetings.
+- Unstructured agreements stored in PDFs and Excel files.
+- Disconnected hotel and travel agency systems.
+- Contract version and inventory disputes.
+- Manual financial reconciliation.
+- Delayed payments and settlements.
+- Significant operational overhead during seasonal contracting.
 
-- **Hotel:** Accommodation and hotel reservations.
-- **Transfer:** Airport transfers and private transportation.
-- **Excursion:** Boat tours, sightseeing, diving, cultural tours and other tourism activities.
+Hotel contracts are static documents that require external software and human intervention to enforce their conditions.
 
-Instead of manually visiting multiple booking platforms, travelers delegate their requirements to an autonomous AI orchestrator that coordinates specialized agents and executes approved payments on Monad.
+## 2. Proposed Solution
 
-**Tagline: One prompt. Three agents. One journey.**
+Smart Hotel Contracts transforms traditional hotel agreements into programmable commercial relationships.
 
-## 2. System Architecture
+Each hotel and travel agency has an autonomous AI agent representing its commercial interests.
 
-Implement an orchestrator-worker architecture with two levels of parallelism: off-chain AI agent concurrency and on-chain Monad transaction execution.
+These agents negotiate contract conditions through structured offers and counteroffers. Once an agreement is reached and approved by both parties, the negotiated conditions are instantiated as a smart contract on Monad.
+
+The resulting contract provides a shared, verifiable and executable representation of the commercial agreement.
+
+## 3. System Architecture
+
+```mermaid
+flowchart TD
+    TA[Travel Agency] --> BA[Buyer AI Agent]
+    H[Hotel] --> HA[Hotel AI Agent]
+
+    BA <--> NP[Negotiation Protocol]
+    HA <--> NP
+
+    NP --> AG[Negotiated Agreement]
+    AG --> V[Contract Validation]
+    V --> A[Bilateral Approval]
+
+    A --> F[Hotel Contract Factory]
+
+    subgraph Monad Blockchain
+        F --> C1[Hotel Contract A]
+        F --> C2[Hotel Contract B]
+        F --> C3[Hotel Contract C]
+
+        C1 --> PE[Parallel Execution]
+        C2 --> PE
+        C3 --> PE
+    end
+
+    PE --> D[Contract Management Dashboard]
+```
+
+## 4. Core Workflow
+
+1. A hotel defines its inventory, pricing strategy and negotiation constraints.
+2. A travel agency defines its demand, budget and commercial preferences.
+3. Both parties delegate negotiation to their respective AI agents.
+4. Agents exchange structured offers and counteroffers.
+5. Agents evaluate proposals against their private commercial constraints.
+6. Negotiation continues until an agreement is reached or rejected.
+7. Both parties review and approve the final agreement.
+8. The system creates a smart contract instance on Monad.
+9. The parties perform reservations, cancellations and settlements through the contract.
+10. All on-chain operations are independently verifiable.
+
+## 5. Functional Requirements
+
+### FR-01 — Hotel Management
+
+- Register hotel profiles.
+- Configure available room types.
+- Define room inventory and seasonal availability.
+- Configure minimum acceptable room rates.
+- Define allotment limits.
+- Configure acceptable release periods.
+- Define deposit requirements.
+- Configure cancellation policies.
+- Define settlement preferences.
+- Configure private negotiation constraints.
+
+### FR-02 — Travel Agency Management
+
+- Register travel agency profiles.
+- Define requested room inventory.
+- Configure travel periods.
+- Define maximum acceptable room rates.
+- Configure total purchasing budgets.
+- Define preferred release periods.
+- Configure maximum acceptable deposits.
+- Define cancellation preferences.
+- Configure settlement preferences.
+- Define private negotiation constraints.
+
+### FR-03 — Autonomous AI Agents
+
+- Implement an independent Hotel Agent.
+- Implement an independent Travel Agency Agent.
+- Provide each agent with its own commercial objectives.
+- Maintain separate agent contexts and private constraints.
+- Generate structured commercial offers.
+- Evaluate incoming offers.
+- Generate counteroffers.
+- Accept or reject proposals.
+- Explain negotiation decisions using concise summaries.
+- Prevent agents from exceeding authorized commercial limits.
+
+### FR-04 — Negotiation Protocol
+
+- Support multi-round bilateral negotiations.
+- Support offers and counteroffers.
+- Assign unique negotiation session identifiers.
+- Maintain negotiation history.
+- Support multiple concurrent negotiation sessions.
+- Validate every proposed commercial condition.
+- Configure maximum negotiation rounds.
+- Detect successful agreements.
+- Detect failed or expired negotiations.
+- Prevent acceptance of outdated offer versions.
+
+Negotiation states:
 
 ```text
-                    Traveler
-                        |
-                Conversational UI
-                        |
-              LycianChain Orchestrator
-                        |
-             Parallel Agent Execution
-           /            |             \
-      Hotel          Transfer       Excursion
-      Agent           Agent           Agent
-        |               |               |
-     Hotel          Transfer        Excursion
-    Inventory       Inventory       Inventory
-        |               |               |
-        +---------------+---------------+
-                        |
-              Travel Package Builder
-                        |
-               User Authorization
-                        |
-           Concurrent Payment Execution
-           /            |             \
-       Wallet A      Wallet B       Wallet C
-           |            |             |
-          TX 1         TX 2          TX 3
-           \            |             /
-              Monad Blockchain
-             Parallel EVM Execution
-           /            |             \
-       Hotel         Transfer       Excursion
-      Provider       Provider       Provider
-           \            |             /
-             Settlement Dashboard
+CREATED
+    |
+NEGOTIATING
+    |
+    +----> REJECTED
+    |
+    +----> EXPIRED
+    |
+AGREEMENT_REACHED
+    |
+AWAITING_APPROVAL
+    |
+APPROVED
+    |
+DEPLOYING
+    |
+ACTIVE
 ```
 
-## 3. User Journey
-
-The traveler enters a natural-language request such as:
-
-"I want to spend three days in Antalya with my partner. My budget is $600. Find a hotel, airport transfer and an exciting excursion."
-
-The application should:
-
-1. Extract the destination, dates, number of travelers, preferences and budget.
-2. Invoke HotelAgent, TransferAgent and ExcursionAgent concurrently.
-3. Search independent tourism provider inventories.
-4. Compare available services and prices.
-5. Construct a coordinated travel package within the user's budget.
-6. Present the proposed itinerary with an itemized price breakdown.
-7. Request explicit user approval.
-8. Execute three independent payment transactions concurrently on Monad.
-9. Track actual blockchain transaction confirmations.
-10. Present the final itinerary and payment receipts.
-
-## 4. AI Agent Architecture
-
-### LycianOrchestrator
-
-The central AI orchestrator is responsible for:
-
-- Understanding natural-language travel requirements.
-- Planning and task decomposition.
-- Delegating tasks to specialized agents.
-- Coordinating parallel service discovery.
-- Budget allocation and validation.
-- Aggregating agent responses.
-- Constructing travel packages.
-- Managing user authorization.
-- Coordinating payments.
-- Handling partial failures.
-
-### HotelAgent
-
-Responsible for discovering and selecting accommodation based on location, dates, guest count, budget and traveler preferences.
-
-### TransferAgent
-
-Responsible for discovering airport transfers and private transportation based on pickup location, destination, date, passenger count and budget.
-
-### ExcursionAgent
-
-Responsible for discovering tourism experiences based on availability, interests, location, schedule and budget.
-
-Each specialized agent should have its own tools, structured inputs and outputs, provider inventory and dedicated blockchain wallet.
-
-Use real LLM tool calling. Avoid unnecessary multi-agent framework complexity.
-
-Example tools:
-
-```typescript
-searchHotels(requirements)
-searchTransfers(requirements)
-searchExcursions(requirements)
-
-createTravelPackage(results, budget)
-validateTravelPackage(packageId)
-executeApprovedPayments(packageId)
-getTransactionStatus(transactionHash)
-```
-
-## 5. Monad Blockchain Integration
-
-Monad must be a fundamental part of the application.
-
-Use Monad testnet as the shared financial settlement infrastructure connecting autonomous AI agents and independent tourism providers.
-
-Use Viem for blockchain integration.
-
-Each specialized agent should have a separate prefunded testnet wallet. Each tourism provider should have its own recipient wallet address.
-
-After user authorization, execute three independent native MON payment transactions concurrently.
-
-Use `Promise.allSettled()` for concurrent execution and independent failure handling.
-
-```typescript
-const results = await Promise.allSettled([
-  executeHotelPayment(approvedPackage.hotel),
-  executeTransferPayment(approvedPackage.transfer),
-  executeExcursionPayment(approvedPackage.excursion),
-]);
-```
-
-Use independent sender and recipient wallets to minimize shared-state dependencies and create a workload suitable for Monad's optimistic parallel execution architecture.
-
-Do not implement custom Solidity contracts for the initial MVP. Native MON transfers are sufficient.
-
-Verify current Monad testnet network configuration using official documentation.
-
-Keep wallet private keys exclusively on the server.
-
-Record genuine blockchain data:
-
-- Transaction hash.
-- Sender wallet.
-- Recipient wallet.
-- Payment amount.
-- Submission timestamp.
-- Confirmation timestamp.
-- Confirmation latency.
-- Transaction status.
-- Gas consumption.
-- Blockchain explorer URL.
-
-Never fabricate blockchain transactions or confirmations.
-
-## 6. Demonstrate Parallel Execution
-
-The application must clearly demonstrate two distinct levels of parallelism.
-
-### Off-chain parallelism
-
-Hotel, transfer and excursion agents independently search provider inventories at the same time.
-
-### On-chain parallelism
-
-Independent payment transactions are submitted concurrently to Monad, allowing its execution engine to benefit from workloads with minimal state conflicts.
-
-Build a visual transaction timeline showing when each transaction was submitted and confirmed.
-
-Clearly distinguish concurrent transaction submission from actual internal blockchain execution. Do not claim that overlapping confirmation times prove parallel execution or a specific performance improvement.
-
-Optionally implement a benchmark mode that submits multiple independent transactions and measures observed throughput and confirmation latency.
-
-## 7. User Interface
-
-Create a premium, modern, responsive travel application with a Mediterranean-inspired visual identity and Monad purple accents.
-
-The brand should combine ancient Lycian civilization, Mediterranean tourism and futuristic blockchain infrastructure.
-
-The main interface should include:
-
-### Travel Chat
-
-- Natural-language travel request input.
-- Conversational AI responses.
-- Suggested travel prompts.
-- Streaming agent activity.
-
-### Agent Activity Dashboard
-
-Display three specialized agents side by side:
-
-- Hotel Agent.
-- Transfer Agent.
-- Excursion Agent.
-
-Show real-time agent states:
-
-- Idle.
-- Searching.
-- Evaluating.
-- Service selected.
-- Awaiting approval.
-- Payment submitted.
-- Payment confirmed.
-- Failed.
-
-### Travel Package
-
-Display attractive service cards containing provider information, images, descriptions, dates and prices.
-
-Include the total package price, remaining budget and itinerary summary.
-
-### Payment Authorization
-
-Provide a clear approval interface showing the exact payment amounts, recipient wallets and total spending before execution.
-
-### Monad Settlement Dashboard
-
-Display:
-
-- Three independent transaction streams.
-- Live transaction hashes.
-- Confirmation statuses.
-- Transaction latency.
-- Gas consumption.
-- Explorer links.
-- Provider payment results.
-- Total confirmed payments.
-
-Make concurrent agent activity and concurrent payment submission visually obvious.
-
-## 8. Tourism Provider Marketplace
-
-Create realistic simulated tourism inventory for Antalya, Türkiye.
-
-Include at least five service options per category.
-
-Hotel examples:
-
-- Boutique hotels in Kaleiçi.
-- Beach hotels in Konyaaltı.
-- Resorts in Lara.
-
-Transfer examples:
-
-- Antalya Airport to hotel.
-- Private VIP transfer.
-- Shared shuttle service.
-
-Excursion examples:
-
-- Mediterranean boat tour.
-- Ancient city sightseeing.
-- Lycian Way hiking.
-- Scuba diving.
-- Düden waterfall excursion.
-
-Each service should contain:
-
-```typescript
-interface TourismService {
-  id: string;
-  category: "hotel" | "transfer" | "excursion";
-  providerName: string;
-  description: string;
-  location: string;
-  imageUrl: string;
-  priceUsd: number;
-  paymentAmountMon: string;
-  providerWalletAddress: string;
-  availability: boolean;
-  rating: number;
+### FR-05 — Contract Conditions
+
+The agents must be able to negotiate the following commercial conditions:
+
+| Condition | Description | MVP |
+|---|---|---|
+| Room rate | Agreed price per room per night | Required |
+| Room allotment | Maximum contracted daily inventory | Required |
+| Start date | Beginning of contract validity | Required |
+| End date | End of contract validity | Required |
+| Room type | Contracted accommodation category | Required |
+| Release period | Deadline for releasing unused inventory | Required |
+| Deposit | Required advance payment | Required |
+| Cancellation policy | Rules governing cancellations | Optional |
+| Minimum commitment | Guaranteed purchasing obligation | Optional |
+| Settlement period | Frequency of financial settlement | Optional |
+
+Example agreement:
+
+```json
+{
+  "hotelId": "hotel-001",
+  "agencyId": "agency-001",
+  "roomType": "STANDARD",
+  "startDate": "2027-06-01",
+  "endDate": "2027-09-30",
+  "roomRate": 85,
+  "currency": "EUR",
+  "dailyAllotment": 50,
+  "releasePeriodDays": 10,
+  "depositPercentage": 15,
+  "minimumCommitmentPercentage": 80,
+  "settlementPeriodDays": 7
 }
 ```
 
-Support filtering by dates, destination, budget and traveler preferences.
+### FR-06 — Bilateral Contract Approval
 
-USD prices are illustrative. Testnet MON payment amounts must be explicitly configured and must not be represented as real fiat conversions.
+- Generate a canonical representation of negotiated terms.
+- Generate a cryptographic hash of the agreement.
+- Present identical final terms to both parties.
+- Require authorization from both parties.
+- Invalidate previous approvals when terms change.
+- Prevent deployment without bilateral approval.
+- Associate approvals with the corresponding wallet identities.
 
-## 9. Technology Stack
+### FR-07 — Smart Contract Factory
 
-Use:
+Deploy a reusable HotelContractFactory on Monad.
 
-- Next.js with App Router.
-- TypeScript.
-- Tailwind CSS.
-- shadcn/ui.
-- An LLM SDK with structured tool calling.
-- Viem.
-- Monad Testnet.
-- JSON or SQLite for simulated provider inventory and application state.
+The factory must:
 
-Organize the application into clear modules:
+- Create hotel agreement contract instances.
+- Initialize contracts with validated commercial parameters.
+- Associate each agreement with hotel and agency wallet addresses.
+- Verify bilateral authorization.
+- Prevent duplicate agreement creation.
+- Emit contract creation events.
+- Provide deployed contract addresses.
 
-```text
-src/
-  app/
-  components/
-    chat/
-    agents/
-    itinerary/
-    settlement/
-  agents/
-    orchestrator.ts
-    hotel-agent.ts
-    transfer-agent.ts
-    excursion-agent.ts
-  tools/
-    hotel-tools.ts
-    transfer-tools.ts
-    excursion-tools.ts
-  blockchain/
-    monad-client.ts
-    wallets.ts
-    payments.ts
-    transactions.ts
-  domain/
-    travel-package.ts
-    tourism-service.ts
-    budget.ts
-  data/
-    hotels.json
-    transfers.json
-    excursions.json
-  services/
-  types/
+Use standardized smart contract templates rather than allowing AI agents to generate arbitrary executable Solidity code.
+
+### FR-08 — Smart Hotel Contract
+
+Each deployed agreement must maintain independent contractual state.
+
+Core responsibilities:
+
+- Store approved commercial parameters or their cryptographic commitments.
+- Maintain contract status.
+- Track contracted room allotments by date.
+- Prevent reservations beyond the agreed allotment.
+- Track reservations and cancellations.
+- Accept authorized deposits.
+- Maintain financial obligations.
+- Emit events for contractual operations.
+- Enforce role-based permissions.
+
+Suggested smart contract interface:
+
+```solidity
+interface ISmartHotelContract {
+    function reserveRooms(
+        uint256 date,
+        uint256 quantity
+    ) external;
+
+    function cancelReservation(
+        uint256 reservationId
+    ) external;
+
+    function fundDeposit() external payable;
+
+    function settlePayment(
+        uint256 amount
+    ) external;
+
+    function getAvailableAllotment(
+        uint256 date
+    ) external view returns (uint256);
+}
 ```
 
-Prefer simple, modular and maintainable code. Avoid overengineering.
+Cancellation penalties, release deadlines and settlement conditions must be explicitly implemented before they can be automatically enforced.
 
-## 10. Security and Reliability
+### FR-09 — Monad Integration
 
-- Require explicit user approval before executing payments.
-- Use deterministic backend validation for budgets, recipients and payment amounts.
-- Prevent duplicate payments with idempotency controls.
-- Never expose private keys to the frontend or LLM.
-- Do not allow the LLM to arbitrarily select payment recipients.
-- Handle individual transaction failures independently.
-- Retry only after checking existing transaction status.
-- Use testnet funds exclusively.
-- Clearly distinguish simulated reservations from real testnet payments.
-- Do not mark a real-world service as confirmed solely because a blockchain payment succeeds.
+- Connect to Monad testnet.
+- Deploy the HotelContractFactory.
+- Create smart hotel contracts from approved agreements.
+- Submit independent contract operations concurrently.
+- Retrieve transaction receipts.
+- Display deployed contract addresses.
+- Display transaction hashes.
+- Provide blockchain explorer links.
+- Track transaction confirmation status.
+- Measure observed transaction latency.
+- Handle failed transactions independently.
 
-## 11. Hackathon Demo Scenario
+### FR-10 — Parallel Execution Demonstration
 
-The complete demonstration should take approximately two minutes.
+Demonstrate parallelism at two independent layers.
 
-1. A traveler requests a three-day Antalya holiday.
-2. Three specialized agents start searching simultaneously.
-3. The agents return hotel, transfer and excursion recommendations.
-4. LycianOrchestrator constructs a coordinated travel package.
-5. The traveler reviews and approves the package.
-6. Three independent wallets submit genuine transactions concurrently to Monad.
-7. The settlement dashboard displays live blockchain confirmations.
-8. The application presents the completed itinerary and payment receipts.
+Off-chain:
 
-The audience
+- One travel agency agent negotiates with multiple hotel agents concurrently.
+- Each negotiation maintains independent session state.
+- Negotiation results are processed independently.
+
+On-chain:
+
+- Multiple independent hotel agreements exist on Monad.
+- Reservation, cancellation and settlement transactions are submitted concurrently.
+- Contract storage is designed to minimize unnecessary shared-state dependencies.
+- Separate funded wallets are used where appropriate.
+- Transaction submission and confirmation timelines are displayed.
+
+Concurrent submission does not independently prove internal parallel execution. Performance claims must be supported by actual measurements or execution instrumentation.
+
+### FR-11 — Dashboard
+
+Provide a unified dashboard containing:
+
+- Hotel profiles.
+- Travel agency profiles.
+- Active negotiation sessions.
+- Live agent messages.
+- Offers and counteroffers.
+- Negotiated commercial conditions.
+- Pending approvals.
+- Deployed smart contracts.
+- Contract addresses.
+- Room allotment utilization.
+- Deposit status.
+- Transaction history.
+- Transaction confirmation timeline.
+
+## 6. Non-Functional Requirements
+
+| ID | Requirement |
+|---|---|
+| NFR-01 | Support concurrent negotiation sessions. |
+| NFR-02 | Maintain independent contract state where practical. |
+| NFR-03 | Validate commercial constraints deterministically. |
+| NFR-04 | Protect wallet private keys and agent credentials. |
+| NFR-05 | Prevent unauthorized contract operations. |
+| NFR-06 | Prevent duplicate deployments and payments. |
+| NFR-07 | Handle negotiation and transaction failures gracefully. |
+| NFR-08 | Maintain auditable negotiation and transaction histories. |
+| NFR-09 | Protect confidential commercial information. |
+| NFR-10 | Provide a responsive and intuitive user interface. |
+| NFR-11 | Use genuine blockchain transaction data. |
+| NFR-12 | Maintain modular and extensible architecture. |
+
+## 7. Why Monad?
+
+### Parallel Execution
+
+Tourism generates independent contractual workloads across hotels, travel agencies and tour operators.
+
+A travel agency may maintain hundreds of hotel agreements, each generating reservation, cancellation, deposit and settlement transactions.
+
+Monad's optimistic parallel execution architecture allows independent transactions to benefit from concurrent execution while preserving correct transaction ordering.
+
+### Shared Source of Truth
+
+Hotels and travel agencies can reference the same approved contractual state without relying exclusively on either party's private database.
+
+### Programmable Commercial Agreements
+
+Negotiated conditions become executable rules rather than static documents.
+
+### Transparent Settlement
+
+Authorized financial transactions are independently verifiable through blockchain records.
+
+### EVM Compatibility
+
+Existing Solidity development tools, smart contract libraries and Ethereum-compatible infrastructure can be reused.
+
+### Scalability
+
+The architecture is designed for a future where autonomous AI agents continuously negotiate and execute commercial agreements across large tourism networks.
+
+## 8. Technology Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | Next.js, React |
+| Backend | TypeScript |
+| Styling | Tailwind CSS, shadcn/ui |
+| AI Agents | LLM SDK with structured tool calling |
+| Negotiation | Custom structured negotiation protocol |
+| Smart Contracts | Solidity |
+| Contract Development | Foundry or Hardhat |
+| Blockchain Integration | Viem |
+| Blockchain Network | Monad Testnet |
+| Off-chain Storage | SQLite or PostgreSQL |
+| Concurrency | Promise.allSettled |
+
+## 9. Project Structure
+
+```text
+smart-hotel-contracts/
+├── src/
+│   ├── app/
+│   ├── components/
+│   │   ├── hotels/
+│   │   ├── agencies/
+│   │   ├── negotiations/
+│   │   ├── contracts/
+│   │   └── blockchain/
+│   ├── agents/
+│   │   ├── hotel-agent.ts
+│   │   └── agency-agent.ts
+│   ├── negotiation/
+│   │   ├── engine.ts
+│   │   ├── protocol.ts
+│   │   ├── validator.ts
+│   │   └── session.ts
+│   ├── domain/
+│   │   ├── hotel.ts
+│   │   ├── agency.ts
+│   │   ├── offer.ts
+│   │   └── agreement.ts
+│   ├── blockchain/
+│   │   ├── monad-client.ts
+│   │   ├── contract-factory.ts
+│   │   └── transactions.ts
+│   └── data/
+├── contracts/
+│   ├── HotelContractFactory.sol
+│   └── SmartHotelContract.sol
+├── scripts/
+├── tests/
+├── .env.example
+└── README.md
+```
+
+## 10. Hackathon MVP Checklist
+
+### Priority 0 — Essential
+
+- [ ] Create one travel agency profile.
+- [ ] Create three hotel profiles.
+- [ ] Configure private commercial constraints.
+- [ ] Implement Hotel Agent.
+- [ ] Implement Travel Agency Agent.
+- [ ] Implement structured offers and counteroffers.
+- [ ] Execute three concurrent negotiation sessions.
+- [ ] Display live negotiation history.
+- [ ] Validate final agreement conditions.
+- [ ] Implement bilateral approval.
+- [ ] Deploy HotelContractFactory to Monad testnet.
+- [ ] Create smart hotel contracts from approved agreements.
+- [ ] Display genuine contract addresses and transaction hashes.
+
+### Priority 1 — Monad Demonstration
+
+- [ ] Implement room reservation operations.
+- [ ] Enforce daily room allotment limits.
+- [ ] Implement reservation cancellation.
+- [ ] Implement testnet deposit funding.
+- [ ] Submit independent contract operations concurrently.
+- [ ] Display transaction confirmation timelines.
+- [ ] Display blockchain explorer links.
+
+### Priority 2 — Future Enhancements
+
+- [ ] Automated financial settlement.
+- [ ] Cancellation penalties.
+- [ ] Minimum purchase commitments.
+- [ ] Release period enforcement.
+- [ ] Stablecoin settlement.
+- [ ] Hotel PMS integration.
+- [ ] Travel agency reservation system integration.
+- [ ] Privacy-preserving commercial agreements.
+- [ ] Dispute resolution.
+- [ ] Contract amendments and renewals.
+- [ ] Large-scale performance benchmarking.
+
+## 11. Demo Scenario
+
+A travel agency wants to contract hotel rooms in Antalya for the 2027 summer season.
+
+The agency configures:
+
+- Requested allotment: 50 rooms per night.
+- Maximum room rate: €90.
+- Maximum deposit: 20%.
+- Preferred release period: 7 days.
+
+Three hotel agents independently negotiate with the travel agency agent.
+
+Each hotel has different inventory, pricing and commercial constraints.
+
+The agents exchange offers and counteroffers until they reach acceptable agreements or reject the negotiation.
+
+Both parties approve the successful agreements.
+
+The system creates independent smart hotel contracts on Monad.
+
+The dashboard then demonstrates concurrent reservation operations across these contracts, including an attempted reservation exceeding the contracted allotment that must be rejected.
+
+The audience can observe:
+
+- Autonomous agent negotiation.
+- Structured commercial agreements.
+- Bilateral authorization.
+- Genuine smart contract creation.
+- Deterministic contract enforcement.
+- Concurrent blockchain transaction submission.
+
+## 12. Security and Limitations
+
+This project is a hackathon prototype, not a production hotel contracting platform.
+
+- All blockchain operations use testnet funds.
+- Hotel inventory is simulated.
+- AI agents cannot override deterministic commercial constraints.
+- Negotiation acceptance does not replace bilateral authorization.
+- Smart contracts enforce only explicitly encoded conditions.
+- Blockchain cannot independently verify physical hotel availability or service delivery.
+- Commercial rates stored directly on public blockchains are publicly visible.
+- Confidential terms should remain off-chain or use appropriate privacy-preserving mechanisms in production.
+- Testnet MON deposits are demonstrations, not actual EUR payments.
+- Legal enforceability requires additional contractual and regulatory considerations.
+- Production smart contracts require security auditing.
+
+## 13. Vision
+
+Smart Hotel Contracts aims to become an autonomous B2B contracting infrastructure for the global tourism industry.
+
+Instead of humans negotiating thousands of static commercial agreements, autonomous AI agents negotiate structured contracts that can be executed through shared blockchain infrastructure.
+
+**AI automates negotiation. Smart contracts automate enforcement. Monad enables execution at scale.**
