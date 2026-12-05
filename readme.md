@@ -2,9 +2,9 @@
 
 **Negotiated by agents. Enforced by code. Powered by Monad.**
 
-Smart Hotel Contracts is an AI-powered B2B protocol for dynamic, transferable hotel agreements on Monad. AI agents negotiate room allotments and transfers; smart contracts atomically update booking rights, escrow balances and explicitly encoded obligations under rules authorized by the hotel and participating agencies.
+Smart Hotel Contracts is an AI-powered B2B financing and trading protocol for hotel allotments on Monad. AI agents negotiate room allotments and transfers; smart contracts control booking rights, collateral, loans and settlement under rules authorized by hotels, agencies and lenders.
 
-**Hotel contracts become programmable commercial assets: AI agents renegotiate and trade allotments while Monad transfers the rights, funds and obligations together.**
+**Hotel allotments become financeable commercial assets: agencies borrow against eligible booking rights and sell unused allocations while Monad atomically transfers rights, repays debt and settles proceeds.**
 
 ## Local Development
 
@@ -36,7 +36,7 @@ Agents have separate prompts, private messages and session-scoped tools. Public 
 
 This is a local demonstration with open workspace switching. Authentication and backend resource ownership are not implemented, so the workspaces do not yet provide a tenant security boundary. Agent contexts are isolated, but local demo users can switch hotel identities. Add authentication before exposing the application publicly. Wallet approval, Solidity contracts, reservations, payments and live Monad integration remain pending. An agreement commitment is not a signature or bilateral approval. No contract addresses, transaction hashes or chain performance measurements are simulated.
 
-Dynamic allotment transfers, shared on-chain inventory, escrow adjustments and execution through independent clients are proposed features, not implemented capabilities. The current simulation remains available for UI exploration; it does not create booking rights or move funds.
+Dynamic allotment transfers, shared on-chain inventory, escrow adjustments, collateralized lending pools and execution through independent clients are proposed features, not implemented capabilities. No lending protocol integration or liquidity is currently available. The current simulation remains available for UI exploration; it does not create booking rights, originate loans or move funds.
 
 ### Docker Deployment
 
@@ -111,6 +111,22 @@ All steps succeed together or the transaction reverts. The hotel retains its ori
 
 The intended distinction is independent execution: authorized parties can use another client to interact with the same deployed contracts if our platform is unavailable. Publish contract addresses, ABIs and signing formats; avoid a mandatory platform-only transaction submitter or approval signature. A transferable entitlement can use contract storage initially; a token standard is optional.
 
+### Allotment Financing and Atomic Debt Settlement
+
+The target product combines the transfer market with a lending pool deployed on Monad. A hotel and agency agree annual or seasonal master terms, with room entitlements tracked by room type and stay date. Only eligible guaranteed allotments with explicit hotel-approved transfer and enforcement rights can secure a loan. A guaranteed allotment means the agency has a purchase commitment; it does not guarantee collateral value or lender repayment.
+
+1. The hotel issues an agency's booking entitlements through the shared inventory registry after agreement activation.
+2. The agency locks eligible, unreserved entitlements in a collateral vault and accepts a lender-approved borrowing limit, interest rate, maturity and enforcement policy.
+3. A funded lending pool on Monad disburses the approved settlement asset and records the debt against the locked allotment.
+4. The agency negotiates a sale of some unused collateral to another eligible agency.
+5. One Monad transaction collects the buyer's funds, pays the required debt release amount to the pool, transfers the released booking rights, accounts for hotel obligations and fees, and pays only the remaining proceeds to the seller.
+
+The seller cannot transfer, reserve, cancel or release pledged rights through another protocol path without satisfying the lender's collateral rules. For a partial sale, the release amount must cover accrued debt as required by the approved formula and keep the remaining loan adequately secured. If sale proceeds cannot cover required debt repayment, fees and hotel funding, the seller must supply the shortfall in the same transaction or execution reverts. Hotel escrow and lender collateral are separate claims and cannot be counted twice.
+
+For the MVP, use a dedicated testnet pool, one test settlement asset, explicit lender-approved valuations and a bounded borrowing limit. Do not assume an existing lending protocol accepts hotel allotments. Loan maturity must precede the relevant release or stay dates, and the approved default process must allow an eligible buyer or liquidator to acquire collateral under the hotel's policy. Hotel delivery, collateral valuation and liquidation demand remain external risks; lenders can lose funds.
+
+The deployed financing market requires Monad because its collateral locks, outstanding debts and pool funds exist in Monad contracts. A database update or a contract deployed elsewhere cannot release that collateral or repay that pool. A similar protocol could be built on another blockchain, but replacing our backend would not move or discharge the existing assets and loans on Monad.
+
 ## 3. System Architecture
 
 ### Application Boundaries
@@ -119,9 +135,9 @@ The product has three distinct workspaces. "Agency" means the travel agency busi
 
 | Workspace | Responsibilities | MVP route |
 |---|---|---|
-| Agency app | Define demand and private buying limits; negotiate agreements and unused allotment transfers; authorize terms; fund escrow; exercise booking rights | `/agency` |
+| Agency app | Define demand and private buying limits; negotiate agreements and unused allotment transfers; authorize terms; fund escrow; pledge eligible allotments; view loans and net sale proceeds; exercise booking rights | `/agency` |
 | Hotel app | Commit room inventory; configure private selling limits and approved transfer policies; review agreements and required amendments; receive settlement | `/hotel` |
-| Platform app | Coordinate agents; monitor shared inventory, transfers, escrow, approval status and transaction failures; index on-chain records | `/platform` |
+| Platform app | Coordinate agents; monitor shared inventory, transfers, escrow, collateral locks, pool liquidity, debt, approval status and transaction failures; index on-chain records | `/platform` |
 
 For the MVP, these are role-specific workspaces in one Next.js application with a shared TypeScript backend and SQLite database. Independent deployments can follow when needed. The three workspace routes and persistence are implemented. Authentication, wallet approval and deployment operations are not implemented yet.
 
@@ -148,10 +164,16 @@ flowchart TD
         T --> R
         T --> C
         T --> E
+        C --> CV[Allotment Collateral Vault]
+        CV --> LP[Lending Pool and Loan Accounting]
+        T --> CV
+        T --> LP
     end
     C --> IX[Confirmed Event Indexer]
     E --> IX
     R --> IX
+    LP --> IX
+    CV --> IX
     IX --> DB[(Off-chain Read Models)]
     DB --> UI[Agency, Hotel and Platform Workspaces]
 ```
@@ -171,6 +193,8 @@ flowchart TD
 11. The transferring and receiving agencies authorize the transfer; hotel authorization is satisfied by its applicable pre-approved policy or explicit consent where required.
 12. One transaction transfers allotment rights, collects payment, adjusts escrow and assigns the encoded obligations. Invalid or stale transfers revert without partial changes.
 13. The apps derive updated ownership and balances from confirmed chain state. Authorized independent clients can execute the same protocol operations.
+
+For financed allotments, an agency pledges eligible rights and borrows before offering them for resale. Step 12 must also repay the required lender claim and release collateral atomically before distributing seller proceeds, as specified in FR-14.
 
 ## 5. Functional Requirements
 
@@ -479,6 +503,20 @@ Partial dates and quantities must be bounded so execution fits within transactio
 - Define any pause, upgrade and dispute powers explicitly. The MVP should use immutable deployed agreement rules; amendments require the affected parties' consent.
 - Demonstrate access to an existing agreement with the Smart HC application stopped. Off-chain agent negotiation may be unavailable, but valid on-chain operations must remain accessible.
 
+### FR-14: Allotment-Backed Financing
+
+- Deploy a dedicated testnet lending pool and collateral vault connected to the shared inventory registry and transfer executor.
+- Require explicit agency authorization for pledging rights and borrowing, plus lender-approved valuation, borrowing limits, interest, maturity and default terms. AI tools may propose terms but cannot authorize loans or move funds.
+- Restrict collateral to eligible unreserved allotments and enforce locks across every reservation, transfer, cancellation, release and amendment path. Prevent a second loan from pledging the same rights.
+- Distinguish hotel performance funding from lender security, preserve both claims and expose their approved payment priority before authorization.
+- Disburse loans only against confirmed collateral locks and actual pool liquidity. Record principal, accrued interest, maturity and collateral by date and quantity on-chain.
+- Quote gross sale price, debt repayment, hotel funding, fees, any required top-up and net seller proceeds before signing. Bind execution to approved bounds and a deadline so changing interest cannot silently alter authorized proceeds.
+- Atomically collect funds, repay the required debt, release collateral, transfer entitlements and distribute remaining proceeds. Revert all changes if any step fails.
+- For partial releases, enforce the lender-approved remaining collateral requirement. Full release requires repayment of all associated debt.
+- Define an enforceable default and liquidation process with eligible recipients and enough time before rights expire. Disclose how hotel disputes or freezes affect enforcement and how unrecovered debt is recorded.
+- Allow authorized repayment and financed sales through independent clients while the Smart HC application is offline.
+- Display real pool balances and loan receipts only after chain confirmation. Use test assets and do not imply real credit availability.
+
 ## 6. Non-Functional Requirements
 
 | ID | Requirement |
@@ -503,13 +541,13 @@ Partial dates and quantities must be bounded so execution fits within transactio
 
 ### Authority Over Live Rights and Funds
 
-Monad hosts the authoritative inventory commitments, booking rights, agreement versions, escrow balances and transfer contracts. Finalizing a transfer requires updating those live assets in one transaction. Our backend cannot replace this operation with a database update, and a contract on another chain cannot directly change Monad state.
+Monad hosts the authoritative inventory commitments, booking rights, agreement versions, escrow balances, collateral locks, lending pool funds and outstanding debts. Finalizing a financed sale requires updating those live assets and repaying the lender in one transaction. Our backend cannot replace this operation with a database update, and a contract on another chain cannot directly change Monad state.
 
-Drafting and AI negotiation can continue off-chain. Activation, reservations, allotment transfers and settlement depend on successful Monad transactions. This dependency comes from where rights and funds are controlled, not a requirement to send every application action to a blockchain.
+Drafting and AI negotiation can continue off-chain. Activation, reservations, borrowing, collateral release, allotment transfers and debt settlement depend on successful Monad transactions. This dependency comes from where rights and funds are controlled, not a requirement to send every application action to a blockchain.
 
 ### Atomic Commercial Transfers
 
-The core feature is a transfer that moves unused allotment, payment, collateral and specified obligations together under hotel-approved rules. A reverted transfer leaves contractual rights and escrow balances unchanged; transaction gas may still be spent. Both parties can independently inspect the result, and our platform cannot approve a transfer on their behalf.
+The core feature is a financed sale that moves unused allotment, repays the lender, releases collateral and settles hotel obligations and seller proceeds together under approved rules. A reverted transfer leaves contractual rights, debt and escrow balances unchanged; transaction gas may still be spent. Parties can independently inspect the result, and our platform cannot approve a transfer or waive a lender's claim on their behalf.
 
 ### Agreements That Outlive the Platform
 
@@ -517,7 +555,7 @@ Authorized businesses can use another client to operate the same deployed agreem
 
 ### Honest Scope of the Monad Claim
 
-A conventional platform could reproduce the business workflow by becoming the trusted record keeper and execution authority. A different compatible blockchain could host a similar protocol. The claim is that **these deployed agreements and their escrow require Monad to execute**, not that only Monad could ever implement this design.
+A conventional platform could reproduce a financing workflow by becoming the trusted record keeper and execution authority. A different compatible blockchain could host a similar protocol. The claim is that **this deployed market requires Monad to control its existing collateral, repay its loans and settle its funds**, not that only Monad could ever implement this design. This dependency is a target architecture, not a capability of the current off-chain prototype.
 
 Monad's [optimistic parallel execution](https://docs.monad.xyz/monad-arch/execution/parallel-execution) is a secondary benefit for independent workloads. Transactions sharing hotel inventory may conflict and must preserve correct ordering. Performance claims require measurements and are not the main justification for using Monad.
 
@@ -602,7 +640,9 @@ smart-hotel-contracts/
 │   ├── SmartHotelContract.sol
 │   ├── HotelInventoryRegistry.sol
 │   ├── AgreementEscrow.sol
-│   └── AllotmentTransferExecutor.sol
+│   ├── AllotmentTransferExecutor.sol
+│   ├── AllotmentCollateralVault.sol
+│   └── AllotmentLendingPool.sol
 ├── scripts/
 ├── tests/
 ├── .env.example
@@ -650,6 +690,10 @@ smart-hotel-contracts/
 - [ ] Execute rights, payment, fees, collateral and encoded obligation adjustments atomically.
 - [ ] Reject insufficient funds, reserved allotment, disallowed buyers, stale versions and replayed authorizations without partial state changes.
 - [ ] Demonstrate inventory conservation and collateral sufficiency after a transfer.
+- [ ] Fund a dedicated testnet lending pool and implement lender-approved allotment collateral locks and loan terms.
+- [ ] Borrow against eligible allotments and sell part of the pledged inventory with atomic debt repayment and collateral release.
+- [ ] Reject double pledges, direct disposal of pledged rights and financed sales with insufficient repayment or top-up.
+- [ ] Demonstrate full repayment, partial collateral release and the approved default process before collateral expiry.
 - [ ] Execute an authorized operation from an independent client with the platform offline.
 - [ ] Submit independent contract operations concurrently.
 - [ ] Display transaction confirmation timelines.
@@ -687,6 +731,16 @@ One agency negotiates with three hotels concurrently through the current UI. Sim
 
 Use one explicitly identified test settlement asset and integer amounts. Display quoted EUR rates separately; do not imply native testnet MON or a demo token equals EUR. The demonstration succeeds when rights and funds move under shared rules, not merely when an agreement hash is written to the chain.
 
+### Target Financing Demo
+
+1. A lender funds the dedicated pool with the test settlement asset. Agency A activates its hotel agreement, separately satisfying the hotel's deposit requirement.
+2. A pledges an eligible subset of unreserved allotment under lender-approved terms and borrows 1,000 test units. The registry prevents disposal or a second pledge of those rights outside the financing rules.
+3. At the demonstration's quoted execution time, the loan owes 1,010 units including interest. B agrees to buy the entire pledged subset for 1,200 units. Assume the approved hotel policy requires a 20-unit fee and no additional hotel funding for this example.
+4. A and B authorize the sale with explicit repayment and proceeds bounds. One transaction collects 1,200 units from B, repays 1,010 to the pool, pays the 20-unit hotel fee, transfers the released rights to B and pays 170 to A. All figures use the same test asset, not EUR.
+5. Verify the loan is closed, the collateral lock is removed, B owns the purchased entitlement and every balance reconciles. Repeat with insufficient funding or a disallowed buyer and verify that rights, debt and balances remain unchanged.
+6. Demonstrate a partial sale separately, verifying that the approved release payment leaves the remaining loan sufficiently secured. Attempt to reserve or transfer pledged inventory outside the executor and verify rejection.
+7. Stop Smart HC and execute an authorized repayment or financed sale from an independent client. The pool and vault continue enforcing their rules on Monad.
+
 ## 12. Security and Limitations
 
 This project is a hackathon prototype, not a production hotel contracting platform.
@@ -707,11 +761,14 @@ This project is a hackathon prototype, not a production hotel contracting platfo
 - Testnet MON deposits are demonstrations, not actual EUR payments.
 - Legal enforceability requires additional contractual and regulatory considerations.
 - Production smart contracts require security auditing.
+- Allotment collateral represents a claim on future hotel service, not independently verifiable physical inventory or guaranteed cash value.
+- Lending requires funded liquidity, approved valuations and an executable default process. Expiring rights, hotel non-performance and insufficient liquidation demand can leave lenders with losses.
+- No external lending protocol support is assumed. The proposed MVP uses a dedicated testnet pool; production financing requires additional risk and legal design.
 
 ## 13. Vision
 
 Smart Hotel Contracts aims to become an autonomous B2B contracting infrastructure for the global tourism industry.
 
-Autonomous AI agents negotiate both original agreements and transfers of unused allotment. Approved hotel contracts become programmable commercial assets whose booking rights, escrow and encoded obligations can move together through shared blockchain infrastructure.
+Autonomous AI agents negotiate original agreements and transfers of unused allotment. Approved hotel contracts become financeable commercial assets whose booking rights can secure loans and be sold with atomic debt repayment, collateral release and settlement on Monad.
 
-**AI negotiates the change. The businesses authorize it. Monad transfers the rights, funds and obligations together.**
+**AI negotiates. Businesses and lenders authorize. Monad enforces collateral, repays debt and settles the trade.**
