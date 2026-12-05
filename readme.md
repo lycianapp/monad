@@ -2,7 +2,9 @@
 
 **Negotiated by agents. Enforced by code. Powered by Monad.**
 
-Smart Hotel Contracts is an AI-powered B2B contracting platform that enables hotels and travel agencies to autonomously negotiate commercial agreements and transform them into executable smart contracts on Monad.
+Smart Hotel Contracts is an AI-powered B2B protocol for dynamic, transferable hotel agreements on Monad. AI agents negotiate room allotments and transfers; smart contracts atomically update booking rights, escrow balances and explicitly encoded obligations under rules authorized by the hotel and participating agencies.
+
+**Hotel contracts become programmable commercial assets: AI agents renegotiate and trade allotments while Monad transfers the rights, funds and obligations together.**
 
 ## Local Development
 
@@ -33,6 +35,8 @@ The application includes three Next.js workspaces, Mantine UI with Inter and a T
 Agents have separate prompts, private messages and session-scoped tools. Public audits contain tool names and validated offers, without private tool inputs or outputs. Only one run can be active at a time, containing three concurrent hotel negotiations. Local jobs continue saving events when a viewer switches workspaces. Jobs are bounded by model-call, round and time limits; they are not a durable background queue and cannot resume execution after a process restart.
 
 This is a local demonstration with open workspace switching. Authentication and backend resource ownership are not implemented, so the workspaces do not yet provide a tenant security boundary. Agent contexts are isolated, but local demo users can switch hotel identities. Add authentication before exposing the application publicly. Wallet approval, Solidity contracts, reservations, payments and live Monad integration remain pending. An agreement commitment is not a signature or bilateral approval. No contract addresses, transaction hashes or chain performance measurements are simulated.
+
+Dynamic allotment transfers, shared on-chain inventory, escrow adjustments and execution through independent clients are proposed features, not implemented capabilities. The current simulation remains available for UI exploration; it does not create booking rights or move funds.
 
 ### Docker Deployment
 
@@ -74,6 +78,8 @@ Traditional hotel contracting involves:
 - Manual financial reconciliation.
 - Delayed payments and settlements.
 - Significant operational overhead during seasonal contracting.
+- Unused contracted allotments that agencies cannot readily transfer to other buyers.
+- Separate changes to inventory, payment and contractual obligations that can leave the parties with inconsistent records.
 
 Hotel contracts are static documents that require external software and human intervention to enforce their conditions.
 
@@ -87,6 +93,24 @@ These agents negotiate contract conditions through structured offers and counter
 
 The resulting contract provides a shared, verifiable and executable representation of the commercial agreement.
 
+### Dynamic, Transferable Hotel Agreements
+
+An agency holding an allotment can negotiate a transfer of its unused rooms to another agency. The hotel's approved transfer policy defines eligible buyers, permitted dates and room types, minimum transfer prices, fees and any required additional consent.
+
+For example, Agency A holds 50 rooms per night but needs only 30. Its agent negotiates transferring 20 unused rooms per night to Agency B. After the required authorizations, one Monad transaction:
+
+1. Checks the current agreement version, transfer policy and remaining unreserved allotment for every affected date.
+2. Collects Agency B's agreed payment and required replacement collateral.
+3. Moves 20 rooms per night of booking entitlement from A to B.
+4. Assigns the corresponding encoded obligations to B and adjusts A's remaining obligations.
+5. Releases only the collateral no longer required from A, allocates agreed proceeds and fees, and records the new agreement state.
+
+All steps succeed together or the transaction reverts. The hotel retains its original total commitment, A retains 30 rooms per night, and B receives 20. Existing reservations and accrued liabilities remain with their original party in the MVP. Transfers that require changing those liabilities need a separate amendment with the affected parties' authorization.
+
+"Dynamic" means applying explicitly permitted state transitions to rights and obligations. It does not mean an LLM can rewrite deployed code or alter agreed terms unilaterally. Policies and settlement formulas must be approved before they can be executed.
+
+The intended distinction is independent execution: authorized parties can use another client to interact with the same deployed contracts if our platform is unavailable. Publish contract addresses, ABIs and signing formats; avoid a mandatory platform-only transaction submitter or approval signature. A transferable entitlement can use contract storage initially; a token standard is optional.
+
 ## 3. System Architecture
 
 ### Application Boundaries
@@ -95,41 +119,41 @@ The product has three distinct workspaces. "Agency" means the travel agency busi
 
 | Workspace | Responsibilities | MVP route |
 |---|---|---|
-| Agency app | Define demand, budgets and private buying limits; run the buyer agent; review offers; approve agreements; operate contracted inventory | `/agency` |
-| Hotel app | Manage room types, availability and private selling limits; run the hotel agent; review offers; approve agreements | `/hotel` |
-| Platform app | Monitor sessions, audit history, agreement validation, approval status, deployments and transaction failures | `/platform` |
+| Agency app | Define demand and private buying limits; negotiate agreements and unused allotment transfers; authorize terms; fund escrow; exercise booking rights | `/agency` |
+| Hotel app | Commit room inventory; configure private selling limits and approved transfer policies; review agreements and required amendments; receive settlement | `/hotel` |
+| Platform app | Coordinate agents; monitor shared inventory, transfers, escrow, approval status and transaction failures; index on-chain records | `/platform` |
 
 For the MVP, these are role-specific workspaces in one Next.js application with a shared TypeScript backend and SQLite database. Independent deployments can follow when needed. The three workspace routes and persistence are implemented. Authentication, wallet approval and deployment operations are not implemented yet.
 
 The shared platform backend coordinates agents, persists versioned offers and session history, validates agreements, verifies bilateral wallet authorization, maps approved terms to standardized factory parameters, submits deployments and reconciles genuine Monad receipts. It converts approved agreements into smart contract instances. Agents do not become blockchain blocks or generate arbitrary executable contracts.
 
-Keep private constraints accessible only to their owner and authorized agent runtime. Both business workspaces reference the same authorized session, agreement version and deployment record. Platform operators cannot approve an agreement on either party's behalf. Persist negotiation history off-chain and executable contractual state or commitments on-chain.
+Keep private constraints accessible only to their owner and authorized agent runtime. Business workspaces reference the same authorized session, agreement version and deployment record. Platform operators cannot approve an agreement on a business's behalf. Persist drafts, private constraints and negotiation history off-chain. Monad is authoritative for active agreement versions, inventory commitments, booking entitlements, escrow balances and executed transfers. Database copies are indexes, not an alternative execution authority.
+
+All agreement instances drawing on the same hotel's inventory must use a shared registry keyed by hotel, room type and date. Creating separate contracts must not multiply the available inventory. Atomic activation locks inventory and funds together after approval; merely deploying a contract does not activate an unfunded agreement.
 
 ```mermaid
 flowchart TD
-    TA[Travel Agency] --> BA[Buyer AI Agent]
-    H[Hotel] --> HA[Hotel AI Agent]
+    AA[Agency A and Agent] <--> NP[Off-chain Negotiation]
+    AB[Agency B and Agent] <--> NP
+    H[Hotel and Agent] <--> NP
+    NP --> V[Validated Terms and Required Wallet Authorizations]
+    V --> F[Factory and Activation]
+    V --> T[Atomic Transfer Executor]
+    IC[Independent Authorized Client] --> T
 
-    BA <--> NP[Negotiation Protocol]
-    HA <--> NP
-
-    NP --> AG[Negotiated Agreement]
-    AG --> V[Contract Validation]
-    V --> A[Bilateral Approval]
-
-    A --> F[Hotel Contract Factory]
-
-    subgraph Monad Blockchain
-        F --> C1[Hotel Contract A]
-        F --> C2[Hotel Contract B]
-        F --> C3[Hotel Contract C]
-
-        C1 --> PE[Parallel Execution]
-        C2 --> PE
-        C3 --> PE
+    subgraph Monad
+        F --> R[Shared Hotel Inventory Registry]
+        F --> C[Agreement State and Booking Rights]
+        F --> E[Escrow]
+        T --> R
+        T --> C
+        T --> E
     end
-
-    PE --> D[Contract Management Dashboard]
+    C --> IX[Confirmed Event Indexer]
+    E --> IX
+    R --> IX
+    IX --> DB[(Off-chain Read Models)]
+    DB --> UI[Agency, Hotel and Platform Workspaces]
 ```
 
 ## 4. Core Workflow
@@ -141,13 +165,16 @@ flowchart TD
 5. Agents evaluate proposals against their private commercial constraints.
 6. Negotiation continues until an agreement is reached or rejected.
 7. Both parties review and approve the final agreement.
-8. The system creates a smart contract instance on Monad.
-9. The parties perform reservations, cancellations and settlements through the contract.
-10. All on-chain operations are independently verifiable.
+8. The factory creates an agreement instance; activation atomically locks the required shared inventory and agency deposit on Monad.
+9. The agency exercises booking rights through reservations and cancellations within the encoded rules.
+10. An agency with unused allotment negotiates a transfer to another agency through their respective agents.
+11. The transferring and receiving agencies authorize the transfer; hotel authorization is satisfied by its applicable pre-approved policy or explicit consent where required.
+12. One transaction transfers allotment rights, collects payment, adjusts escrow and assigns the encoded obligations. Invalid or stale transfers revert without partial changes.
+13. The apps derive updated ownership and balances from confirmed chain state. Authorized independent clients can execute the same protocol operations.
 
 ## 5. Functional Requirements
 
-### FR-01 — Hotel Management
+### FR-01: Hotel Management
 
 - Register hotel profiles.
 - Configure available room types.
@@ -160,7 +187,7 @@ flowchart TD
 - Define settlement preferences.
 - Configure private negotiation constraints.
 
-### FR-02 — Travel Agency Management
+### FR-02: Travel Agency Management
 
 - Register travel agency profiles.
 - Define requested room inventory.
@@ -173,7 +200,7 @@ flowchart TD
 - Configure settlement preferences.
 - Define private negotiation constraints.
 
-### FR-03 — Autonomous AI Agents
+### FR-03: Autonomous AI Agents
 
 - Use LangChain for the agent runtime and tool execution.
 - Use OpenRouter as the LLM provider, configured through server-only environment variables.
@@ -213,7 +240,9 @@ Wallet signing, arbitrary code execution, raw database access, direct RPC calls,
 
 The deterministic classes remain explicit simulation adapters. Live mode uses the LangChain/OpenRouter runtime and never silently falls back to simulation when credentials or model calls fail. Definitions are in `src/agents/definitions.ts`, tools in `src/agents/tools.ts`, runtime orchestration in `src/agents/runtime.ts`, and deterministic enforcement in `src/negotiation/session.ts` and `src/negotiation/validator.ts`.
 
-### FR-04 — Negotiation Protocol
+For the proposed transfer workflow, instantiate separate selling-agency and buying-agency contexts. Add scoped tools to read transferable allotment and the hotel's approved policy, propose a structured transfer and accept its current version for human review. These tools produce proposals only. Transfer execution still requires the participating wallets' authorization and on-chain validation; an agent must never receive another agency's private constraints or signing keys.
+
+### FR-04: Negotiation Protocol
 
 - Support multi-round bilateral negotiations.
 - Support offers and counteroffers.
@@ -248,7 +277,9 @@ DEPLOYING
 ACTIVE
 ```
 
-### FR-05 — Contract Conditions
+This is the target lifecycle. `ACTIVE` requires confirmed inventory and escrow funding on-chain. Deployment or funding failures remain visible and retryable; they must never be reported as activation. Transfer negotiations have their own identifiers and versions and do not deactivate the original agreement while offers are exchanged.
+
+### FR-05: Contract Conditions
 
 The agents must be able to negotiate the following commercial conditions:
 
@@ -261,11 +292,14 @@ The agents must be able to negotiate the following commercial conditions:
 | Room type | Contracted accommodation category | Required |
 | Release period | Deadline for releasing unused inventory | Required |
 | Deposit | Required advance payment | Required |
+| Transfer policy | Eligible buyers, transferable dates and quantities, minimum prices, fees and required hotel consent | Required for transfer MVP |
+| Settlement asset | Exact token or native asset and integer units used for escrow and transfer payments | Required for transfer MVP |
+| Collateral reassignment | Formula for incoming collateral, retained collateral and refunds when allotment moves | Required for transfer MVP |
 | Cancellation policy | Rules governing cancellations | Optional |
 | Minimum commitment | Guaranteed purchasing obligation | Optional |
 | Settlement period | Frequency of financial settlement | Optional |
 
-Example agreement:
+Original negotiation terms example, before adding the approved transfer policy and settlement configuration:
 
 ```json
 {
@@ -284,7 +318,7 @@ Example agreement:
 }
 ```
 
-### FR-06 — Bilateral Contract Approval
+### FR-06: Bilateral Contract Approval
 
 - Generate a canonical representation of negotiated terms.
 - Generate a cryptographic hash of the agreement.
@@ -293,8 +327,10 @@ Example agreement:
 - Invalidate previous approvals when terms change.
 - Prevent deployment without bilateral approval.
 - Associate approvals with the corresponding wallet identities.
+- Bind execution authorizations to the chain ID, verifying contract, agreement and policy versions, nonce and deadline to prevent replay or stale execution.
+- For transfers, require the selling and buying agencies' authorization and enforce the hotel's applicable approved policy or additional consent.
 
-### FR-07 — Smart Contract Factory
+### FR-07: Smart Contract Factory
 
 Deploy a reusable HotelContractFactory on Monad.
 
@@ -307,12 +343,13 @@ The factory must:
 - Prevent duplicate agreement creation.
 - Emit contract creation events.
 - Provide deployed contract addresses.
+- Activate agreements only after atomically reserving registry inventory and collecting the approved escrow funding.
 
 Use standardized smart contract templates rather than allowing AI agents to generate arbitrary executable Solidity code.
 
-### FR-08 — Smart Hotel Contract
+### FR-08: Smart Hotel Contract
 
-Each deployed agreement must maintain independent contractual state.
+Each deployed agreement maintains its own terms and balances while using the shared hotel inventory registry for capacity accounting across agreements.
 
 Core responsibilities:
 
@@ -325,8 +362,10 @@ Core responsibilities:
 - Maintain financial obligations.
 - Emit events for contractual operations.
 - Enforce role-based permissions.
+- Track each agency's unreserved, reserved and transferable allotment separately for every contracted date.
+- Apply approved transfers and collateral adjustments without changing existing reservations or accrued liabilities.
 
-Suggested smart contract interface:
+Initial reservation interface sketch, to be extended with shared inventory, atomic activation and the transfer requirements in FR-12. This is not a complete deployment interface:
 
 ```solidity
 interface ISmartHotelContract {
@@ -353,7 +392,7 @@ interface ISmartHotelContract {
 
 Cancellation penalties, release deadlines and settlement conditions must be explicitly implemented before they can be automatically enforced.
 
-### FR-09 — Monad Integration
+### FR-09: Monad Integration
 
 - Connect to Monad testnet.
 - Deploy the HotelContractFactory.
@@ -366,8 +405,11 @@ Cancellation penalties, release deadlines and settlement conditions must be expl
 - Track transaction confirmation status.
 - Measure observed transaction latency.
 - Handle failed transactions independently.
+- Deploy and connect the inventory registry, escrow and atomic transfer executor.
+- Reconcile confirmations and reorganizations before showing transfers as final; expose pending or stale status when RPC access is unavailable.
+- Keep drafts available during chain outages while blocking new activation, reservations, transfers and settlement until valid execution can be confirmed.
 
-### FR-10 — Parallel Execution Demonstration
+### FR-10: Parallel Execution Demonstration
 
 Demonstrate parallelism at two independent layers.
 
@@ -382,14 +424,15 @@ On-chain:
 - Multiple independent hotel agreements exist on Monad.
 - Reservation, cancellation and settlement transactions are submitted concurrently.
 - Contract storage is designed to minimize unnecessary shared-state dependencies.
+- Operations touching the same hotel's inventory still share that registry state. Correct inventory accounting takes precedence over parallelism.
 - Separate funded wallets are used where appropriate.
 - Transaction submission and confirmation timelines are displayed.
 
 Concurrent submission does not independently prove internal parallel execution. Performance claims must be supported by actual measurements or execution instrumentation.
 
-### FR-11 — Dashboard
+### FR-11: Dashboard
 
-Provide a unified dashboard containing:
+Provide agency, hotel and platform dashboards with shared on-chain records and role-specific controls containing:
 
 - Hotel profiles.
 - Travel agency profiles.
@@ -404,6 +447,37 @@ Provide a unified dashboard containing:
 - Deposit status.
 - Transaction history.
 - Transaction confirmation timeline.
+- Agency-owned booking rights and transferable unused allotment.
+- Hotel transfer policy, policy version and required consents.
+- Transfer offers, payment breakdowns, collateral changes and execution receipts.
+
+### FR-12: Dynamic Allotment Transfers
+
+Support a partial transfer of unused allotment from one agency to another under an active hotel agreement.
+
+The on-chain executor must:
+
+- Identify the source agreement, affected dates, room type, quantity and current agreement version.
+- Validate the selling agency's ownership, the buyer's eligibility, current transfer policy, signed price and all required authorizations.
+- Reject reserved, released, already transferred or expired allotment, and reject transfers while relevant funds or rights are frozen by a dispute.
+- Collect the buyer's payment and replacement collateral in the explicitly approved settlement asset.
+- Reduce the seller's entitlement and increase the buyer's entitlement by the same quantity for each affected date, preserving total committed inventory.
+- Assign only the explicitly transferable future obligations, calculate the seller's remaining collateral requirement and allocate hotel fees and seller proceeds without double counting.
+- Keep remaining obligations sufficiently collateralized. A refund cannot be based solely on room quantity unless the approved collateral formula supports it.
+- Commit rights, obligations and all financial accounting in one transaction; revert the whole transfer on any failed check or asset transfer.
+- Consume the authorization nonce, advance the applicable state version and emit the transfer and escrow changes for independent verification.
+- Prevent duplicate execution, reentrancy and unauthorized balance changes. The MVP should support a single known settlement asset with predictable transfer behavior.
+
+Partial dates and quantities must be bounded so execution fits within transaction limits. The transfer record must preserve the relationship between the original terms, remaining seller allotment and buyer entitlement. Arbitrary term changes, confirmed guest booking transfers and retroactive liability transfers are outside the MVP.
+
+### FR-13: Independent Protocol Access
+
+- Publish verified contract code, deployed addresses, ABIs, signing formats and policy versions.
+- Allow any submitter to relay correctly authorized execution calls; authorization must come from the businesses and contract rules rather than a mandatory platform signature.
+- Support direct reads and execution from an independent wallet client using available Monad RPC access.
+- Prevent platform operators from unilaterally changing entitlement ownership, redirecting escrow or replacing commercial terms.
+- Define any pause, upgrade and dispute powers explicitly. The MVP should use immutable deployed agreement rules; amendments require the affected parties' consent.
+- Demonstrate access to an existing agreement with the Smart HC application stopped. Off-chain agent negotiation may be unavailable, but valid on-chain operations must remain accessible.
 
 ## 6. Non-Functional Requirements
 
@@ -421,36 +495,31 @@ Provide a unified dashboard containing:
 | NFR-10 | Provide a responsive and intuitive user interface. |
 | NFR-11 | Use genuine blockchain transaction data. |
 | NFR-12 | Maintain modular and extensible architecture. |
+| NFR-13 | Preserve inventory conservation and escrow collateral requirements across atomic transfers. |
+| NFR-14 | Support execution of existing on-chain agreements without the Smart HC backend. |
+| NFR-15 | Prevent signature replay, stale transfers and unilateral changes to approved terms. |
 
 ## 7. Why Monad?
 
-### Parallel Execution
+### Authority Over Live Rights and Funds
 
-Tourism generates independent contractual workloads across hotels, travel agencies and tour operators.
+Monad hosts the authoritative inventory commitments, booking rights, agreement versions, escrow balances and transfer contracts. Finalizing a transfer requires updating those live assets in one transaction. Our backend cannot replace this operation with a database update, and a contract on another chain cannot directly change Monad state.
 
-A travel agency may maintain hundreds of hotel agreements, each generating reservation, cancellation, deposit and settlement transactions.
+Drafting and AI negotiation can continue off-chain. Activation, reservations, allotment transfers and settlement depend on successful Monad transactions. This dependency comes from where rights and funds are controlled, not a requirement to send every application action to a blockchain.
 
-Monad's optimistic parallel execution architecture allows independent transactions to benefit from concurrent execution while preserving correct transaction ordering.
+### Atomic Commercial Transfers
 
-### Shared Source of Truth
+The core feature is a transfer that moves unused allotment, payment, collateral and specified obligations together under hotel-approved rules. A reverted transfer leaves contractual rights and escrow balances unchanged; transaction gas may still be spent. Both parties can independently inspect the result, and our platform cannot approve a transfer on their behalf.
 
-Hotels and travel agencies can reference the same approved contractual state without relying exclusively on either party's private database.
+### Agreements That Outlive the Platform
 
-### Programmable Commercial Agreements
+Authorized businesses can use another client to operate the same deployed agreements if Smart HC is unavailable. This requires accessible contract interfaces, business-held signing keys and no mandatory platform-only execution role. The feature remains dependent on Monad availability, accessible RPC infrastructure and any explicitly disclosed dispute or pause mechanisms.
 
-Negotiated conditions become executable rules rather than static documents.
+### Honest Scope of the Monad Claim
 
-### Transparent Settlement
+A conventional platform could reproduce the business workflow by becoming the trusted record keeper and execution authority. A different compatible blockchain could host a similar protocol. The claim is that **these deployed agreements and their escrow require Monad to execute**, not that only Monad could ever implement this design.
 
-Authorized financial transactions are independently verifiable through blockchain records.
-
-### EVM Compatibility
-
-Existing Solidity development tools, smart contract libraries and Ethereum-compatible infrastructure can be reused.
-
-### Scalability
-
-The architecture is designed for a future where autonomous AI agents continuously negotiate and execute commercial agreements across large tourism networks.
+Monad's [optimistic parallel execution](https://docs.monad.xyz/monad-arch/execution/parallel-execution) is a secondary benefit for independent workloads. Transactions sharing hotel inventory may conflict and must preserve correct ordering. Performance claims require measurements and are not the main justification for using Monad.
 
 ## 8. Technology Stack
 
@@ -498,6 +567,8 @@ Use [Tiger Holidays](https://tigerholidays.co.uk/en) as the visual reference for
 
 ## 9. Project Structure
 
+Target structure, including proposed on-chain modules that are not implemented yet:
+
 ```text
 smart-hotel-contracts/
 ├── src/
@@ -528,7 +599,10 @@ smart-hotel-contracts/
 │   └── data/
 ├── contracts/
 │   ├── HotelContractFactory.sol
-│   └── SmartHotelContract.sol
+│   ├── SmartHotelContract.sol
+│   ├── HotelInventoryRegistry.sol
+│   ├── AgreementEscrow.sol
+│   └── AllotmentTransferExecutor.sol
 ├── scripts/
 ├── tests/
 ├── .env.example
@@ -546,9 +620,9 @@ smart-hotel-contracts/
 - [ ] Add party identity and backend resource ownership checks.
 - [ ] Let each party configure its own requirements and inspect shared negotiation records.
 
-### Priority 0 — Essential
+### Priority 0: Essential
 
-- [ ] Create one travel agency profile.
+- [ ] Create two travel agency profiles for the allotment transfer demonstration.
 - [ ] Create three hotel profiles.
 - [ ] Configure private commercial constraints.
 - [ ] Implement Hotel Agent.
@@ -561,18 +635,27 @@ smart-hotel-contracts/
 - [ ] Deploy HotelContractFactory to Monad testnet.
 - [ ] Create smart hotel contracts from approved agreements.
 - [ ] Display genuine contract addresses and transaction hashes.
+- [ ] Define hotel-approved transfer policies and exact collateral reassignment formulas.
+- [ ] Implement a shared inventory registry across agreements for the same hotel, room type and date.
+- [ ] Activate agreements only when inventory and escrow are locked atomically.
 
-### Priority 1 — Monad Demonstration
+### Priority 1: Monad Demonstration
 
 - [ ] Implement room reservation operations.
 - [ ] Enforce daily room allotment limits.
 - [ ] Implement reservation cancellation.
 - [ ] Implement testnet deposit funding.
+- [ ] Negotiate a partial unused allotment transfer between two agency agents.
+- [ ] Verify seller and buyer authorizations and the applicable hotel policy on-chain.
+- [ ] Execute rights, payment, fees, collateral and encoded obligation adjustments atomically.
+- [ ] Reject insufficient funds, reserved allotment, disallowed buyers, stale versions and replayed authorizations without partial state changes.
+- [ ] Demonstrate inventory conservation and collateral sufficiency after a transfer.
+- [ ] Execute an authorized operation from an independent client with the platform offline.
 - [ ] Submit independent contract operations concurrently.
 - [ ] Display transaction confirmation timelines.
 - [ ] Display blockchain explorer links.
 
-### Priority 2 — Future Enhancements
+### Priority 2: Future Enhancements
 
 - [ ] Automated financial settlement.
 - [ ] Cancellation penalties.
@@ -583,40 +666,26 @@ smart-hotel-contracts/
 - [ ] Travel agency reservation system integration.
 - [ ] Privacy-preserving commercial agreements.
 - [ ] Dispute resolution.
-- [ ] Contract amendments and renewals.
+- [ ] General contract amendments, renewals and transfers of existing reservations.
 - [ ] Large-scale performance benchmarking.
 
 ## 11. Demo Scenario
 
-A travel agency wants to contract hotel rooms in Antalya for the 2027 summer season.
+### Existing Foundation Demo
 
-The agency configures:
+One agency negotiates with three hotels concurrently through the current UI. Simulation mode uses deterministic strategies; live mode requires an OpenRouter key. This demonstrates the negotiation layer and persists its history, but does not create live booking rights or transfers.
 
-- Requested allotment: 50 rooms per night.
-- Maximum room rate: €90.
-- Maximum deposit: 20%.
-- Preferred release period: 7 days.
+### Target Dynamic Contract Demo
 
-Three hotel agents independently negotiate with the travel agency agent.
+1. A hotel commits 50 standard rooms per night for a bounded June 2027 date range and approves a transfer policy allowing Agency B to receive unused allotment. The policy fixes the transfer fee, deadline and collateral reassignment formula.
+2. Agency A's agent negotiates the original agreement with the hotel agent. Both businesses authorize it, and an on-chain activation locks 50 rooms per night and the required test asset deposit.
+3. A now needs only 30 rooms per night. Its agent negotiates transferring 20 unreserved rooms per night to Agency B. Their agents propose terms without signing transactions.
+4. A and B authorize the exact transfer. One Monad transaction checks the hotel's policy, collects B's required funding, assigns 20 rooms and the specified obligations to B, leaves 30 with A, adjusts collateral and allocates the agreed fee and proceeds.
+5. All three apps display the same confirmed state and transaction receipt. The combined allotment remains 50 rooms per night, and escrow covers the remaining obligations.
+6. Attempt another transfer using the same signed authorization, a stale version, unavailable rooms or insufficient buyer funds. Each must fail without partial changes to rights or balances.
+7. Stop the Smart HC application and use an independent wallet client to reserve an available room under B's entitlement. The on-chain agreement continues to work without the platform.
 
-Each hotel has different inventory, pricing and commercial constraints.
-
-The agents exchange offers and counteroffers until they reach acceptable agreements or reject the negotiation.
-
-Both parties approve the successful agreements.
-
-The system creates independent smart hotel contracts on Monad.
-
-The dashboard then demonstrates concurrent reservation operations across these contracts, including an attempted reservation exceeding the contracted allotment that must be rejected.
-
-The audience can observe:
-
-- Autonomous agent negotiation.
-- Structured commercial agreements.
-- Bilateral authorization.
-- Genuine smart contract creation.
-- Deterministic contract enforcement.
-- Concurrent blockchain transaction submission.
+Use one explicitly identified test settlement asset and integer amounts. Display quoted EUR rates separately; do not imply native testnet MON or a demo token equals EUR. The demonstration succeeds when rights and funds move under shared rules, not merely when an agreement hash is written to the chain.
 
 ## 12. Security and Limitations
 
@@ -628,6 +697,11 @@ This project is a hackathon prototype, not a production hotel contracting platfo
 - Negotiation acceptance does not replace bilateral authorization.
 - Smart contracts enforce only explicitly encoded conditions.
 - Blockchain cannot independently verify physical hotel availability or service delivery.
+- Registry accounting prevents double allocation within this protocol; preventing sales of the same physical inventory through external channels still requires hotel system integration.
+- A transfer moves only the rights and obligations explicitly encoded and authorized. It does not automatically resolve legal assignment, service disputes or prior liabilities.
+- Physical service disputes require an agreed evidence and resolution process. Relevant funds or rights must not transfer while frozen under that process.
+- Deadlines require a transaction from a party or keeper to execute state changes; contracts do not wake up automatically.
+- Independent access depends on published interfaces and available Monad infrastructure. Any privileged pause or upgrade authority must be disclosed and cannot be treated as trustless operation.
 - Commercial rates stored directly on public blockchains are publicly visible.
 - Confidential terms should remain off-chain or use appropriate privacy-preserving mechanisms in production.
 - Testnet MON deposits are demonstrations, not actual EUR payments.
@@ -638,6 +712,6 @@ This project is a hackathon prototype, not a production hotel contracting platfo
 
 Smart Hotel Contracts aims to become an autonomous B2B contracting infrastructure for the global tourism industry.
 
-Instead of humans negotiating thousands of static commercial agreements, autonomous AI agents negotiate structured contracts that can be executed through shared blockchain infrastructure.
+Autonomous AI agents negotiate both original agreements and transfers of unused allotment. Approved hotel contracts become programmable commercial assets whose booking rights, escrow and encoded obligations can move together through shared blockchain infrastructure.
 
-**AI automates negotiation. Smart contracts automate enforcement. Monad enables execution at scale.**
+**AI negotiates the change. The businesses authorize it. Monad transfers the rights, funds and obligations together.**
